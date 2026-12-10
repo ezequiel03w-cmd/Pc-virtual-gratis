@@ -1,0 +1,59 @@
+PC Virtual Linux
+
+on:
+  workflow_dispatch:
+    inputs:
+      access_password:
+        description: 'Senha para acessar o VNC'
+        required: true
+        default: '123456'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configurar Senha do Usuário
+        run: |
+          echo "runner:${{ github.event.inputs.access_password }}" | sudo chpasswd
+          sudo usermod -aG sudo runner
+
+      - name: Instalar Servidor de Área de Trabalho e Ferramentas
+        run: |
+          sudo apt update
+          sudo apt install -y xfce4 xfce4-goodies tightvncserver dbus-x11
+
+      - name: Configurar Senha do VNC
+        run: |
+          mkdir -p ~/.vnc
+          echo "${{ github.event.inputs.access_password }}" | vncpasswd -f > ~/.vnc/passwd
+          chmod 600 ~/.vnc/passwd
+          echo "#!/bin/bash" > ~/.vnc/xstartup
+          echo "xrdb $HOME/.Xresources" >> ~/.vnc/xstartup
+          echo "startxfce4 &" >> ~/.vnc/xstartup
+          chmod +x ~/.vnc/xstartup
+
+      - name: Instalar Ngrok
+        uses: ngrok/actions/cli@v1
+        with:
+          authtoken: ${{ secrets.NGROK_AUTHTOKEN }}
+
+      - name: Iniciar Servidor VNC
+        run: |
+          vncserver :1 -geometry 1280x720 -depth 24
+          echo "VNC iniciado na porta 5901"
+
+      - name: Expor VNC via Ngrok (TCP)
+        run: |
+          ngrok tcp 5901 --log=stdout > ngrok.log &
+          sleep 5
+          grep -o "tcp://.*" ngrok.log | head -n 1
+
+      - name: Manter a Máquina Ativa
+        run: |
+          echo "PC Virtual pronto! Use um cliente VNC (como VNC Viewer) com o endereço acima."
+          sleep infinity
+          
